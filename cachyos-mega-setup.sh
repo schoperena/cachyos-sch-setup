@@ -317,7 +317,7 @@ run_task() {
         last=$(tail -c 400 "$LOG_FILE" 2>/dev/null | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g' -e '/^[[:space:]]*$/d' | tail -n1)
         max=$(( cols - ${#text} - 18 ))
         [ $max -lt 10 ] && last="" || last=${last:0:$max}
-        printf "\r${CYAN}[%c] %s (%ds)${NC} ${DIM}%s${NC}\033[K" "$spinstr" "$text" $((SECONDS - start)) "$last"
+        printf "\r${CYAN}[%s] %s (%ds)${NC} ${DIM}%s${NC}\033[K" "${spinstr:0:1}" "$text" $((SECONDS - start)) "$last"
         local spinstr=$temp${spinstr%"$temp"}; sleep $delay
     done
     wait $pid; local ec=$?
