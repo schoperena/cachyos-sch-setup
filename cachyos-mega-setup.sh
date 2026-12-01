@@ -306,10 +306,18 @@ run_task() {
     echo "Command: $*" >> "$LOG_FILE"
     echo "=============================================" >> "$LOG_FILE"
     
-    "$@" >> "$LOG_FILE" 2>&1 &
-    local pid=$!; local delay=0.1; local spinstr='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+    "$@" >> "$LOG_FILE" 2>&1 </dev/null &
+    local pid=$!; local delay=0.2; local spinstr='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+    local cols last max start=$SECONDS
     while kill -0 $pid 2>/dev/null; do
-        local temp=${spinstr#?}; printf "\r${CYAN}[%c] %s...${NC}" "$spinstr" "$text"
+        local temp=${spinstr#?}
+        # Show the last line of the command's output (download progress, current
+        # package...) so long tasks don't look frozen. Truncated to the terminal width.
+        cols=$(tput cols 2>/dev/null || echo 80)
+        last=$(tail -c 400 "$LOG_FILE" 2>/dev/null | tr '\r' '\n' | sed -e 's/\x1b\[[0-9;?]*[a-zA-Z]//g' -e '/^[[:space:]]*$/d' | tail -n1)
+        max=$(( cols - ${#text} - 18 ))
+        [ $max -lt 10 ] && last="" || last=${last:0:$max}
+        printf "\r${CYAN}[%c] %s (%ds)${NC} ${DIM}%s${NC}\033[K" "$spinstr" "$text" $((SECONDS - start)) "$last"
         local spinstr=$temp${spinstr%"$temp"}; sleep $delay
     done
     wait $pid; local ec=$?
@@ -1135,14 +1143,16 @@ if [[ "$INSTALL_STEAM" =~ $S_YN_RE ]]; then
 fi
 if answer_is_yes_default "$INSTALL_BAMBU"; then
     run_task "$S_FLT_I / $S_FHB_I" ensure_flathub
-    run_task "$S_IBA" flatpak install -y flathub com.bambulab.BambuStudio
+    # --system + --noninteractive: never stop on the hidden "which installation?" prompt
+    # that appears when flathub exists both as a system and a user remote.
+    run_task "$S_IBA" sudo flatpak install --system --noninteractive -y flathub com.bambulab.BambuStudio
     SUMMARY+=("$S_BAD")
 fi
 if answer_is_yes_default "$INSTALL_VLC"; then run_task "$S_VLC_I" smart_install pacman vlc; SUMMARY+=("$S_VLC_D"); fi
 if [[ "$INSTALL_SPOTIFY" =~ $S_YN_RE ]]; then run_task "$S_SPOTIFY_I" smart_install paru spotify; SUMMARY+=("$S_SPOTIFY_D"); fi
 if [[ "$INSTALL_KEEPASSXC" =~ $S_YN_RE ]]; then
     run_task "$S_FLT_I / $S_FHB_I" ensure_user_flathub
-    run_task "$S_KPX_I" flatpak install --user -y flathub org.keepassxc.KeePassXC
+    run_task "$S_KPX_I" flatpak install --user --noninteractive -y flathub org.keepassxc.KeePassXC
     SUMMARY+=("$S_KPX_D")
 fi
 if [[ "$INSTALL_VSCODE" =~ $S_YN_RE ]]; then run_task "$S_IVC" smart_install paru visual-studio-code-bin; SUMMARY+=("$S_VCD"); fi
