@@ -97,6 +97,7 @@ if [ "$LANG_SEL" = "es" ]; then
   S_KKV="Instalando Kvantum y herramientas KDE"; S_KOR="Instalando tema Orchis para KDE Plasma"
   S_KCF="Configurando personalización verde en KDE Plasma..."
   S_KLS="Copiando la disposición de monitores a la pantalla de inicio de sesión"; S_KLD="Login: misma pantalla principal que en Plasma"
+  S_KWR="Abrir ventanas nuevas en el monitor principal"; S_KWD="KDE: ventanas nuevas se abren en el monitor principal"
   S_KD1="KDE: Orchis Dark + Kvantum + esquema verde Schoperena"; S_KD2="Iconos: Tela-circle-green-dark en KDE"
   S_DUK="Escritorio no reconocido. Saltando personalización."; S_DSK="Personalización: Saltada"
   S_M3="🔧  MÓDULO 3: Optimización de Hardware"
@@ -221,6 +222,7 @@ else
   S_KKV="Installing Kvantum and KDE tools"; S_KOR="Installing Orchis theme for KDE Plasma"
   S_KCF="Configuring dark green customization on KDE Plasma..."
   S_KLS="Copying monitor layout to the login screen"; S_KLD="Login: same primary monitor as in Plasma"
+  S_KWR="Open new windows on the primary monitor"; S_KWD="KDE: new windows open on the primary monitor"
   S_KD1="KDE: Orchis Dark + Kvantum + Schoperena green scheme"; S_KD2="Icons: Tela-circle-green-dark on KDE"
   S_DUK="Desktop not recognized. Skipping customization."; S_DSK="Customization: Skipped"
   S_M3="🔧  MODULE 3: Hardware Optimization"
@@ -435,6 +437,23 @@ sync_greeter_outputs() {
     done
     return 1
 }
+# KWin opens new windows on the "active" output (where the mouse/focus is), not the
+# primary one, so apps keep popping up on the secondary monitor. Add a window rule
+# that places normal windows on output 0 (KWin sorts outputs by priority, so 0 is
+# the primary) when they first map; they can still be moved freely afterwards.
+ensure_kwin_primary_rule() {
+    local id="apps-en-principal" order
+    [ -n "${KWC:-}" ] || return 1
+    $KWC --file kwinrulesrc --group "$id" --key Description "$S_KWR"
+    $KWC --file kwinrulesrc --group "$id" --key screen 0
+    $KWC --file kwinrulesrc --group "$id" --key screenrule 3   # 3 = apply initially
+    $KWC --file kwinrulesrc --group "$id" --key types 1        # normal windows only, not dialogs
+    $KWC --file kwinrulesrc --group "$id" --key wmclassmatch 0 # any app
+    order=$(kreadconfig6 --file kwinrulesrc --group General --key Order 2>/dev/null)
+    case ",$order," in *",$id,"*) ;; *) $KWC --file kwinrulesrc --group General --key Order "${order:+$order,}$id" ;; esac
+    qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || true
+}
+
 install_gnome_extension() {
     local uuid="$1" gv; gv=$(gnome-shell --version 2>/dev/null | grep -oP '\d+' | head -1)
     [ -z "$gv" ] && { echo -e "${RED}[✖] ${S_GDF}${NC}"; return 1; }
@@ -1064,6 +1083,7 @@ KEOF
     # picks its own primary monitor (password box on the wrong screen). Copy the
     # session's monitor layout, like "Apply Plasma Settings" in Login Screen settings.
     sync_greeter_outputs && SUMMARY+=("$S_KLD")
+    ensure_kwin_primary_rule && SUMMARY+=("$S_KWD")
 else echo -e "${YELLOW}[!] ${S_DUK}${NC}"; SUMMARY+=("$S_DSK"); fi
 fi  # end module desktop
 
