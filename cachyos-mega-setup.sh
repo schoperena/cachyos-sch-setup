@@ -96,6 +96,7 @@ if [ "$LANG_SEL" = "es" ]; then
   S_TSD="Extensión Tailscale Status instalada"
   S_KKV="Instalando Kvantum y herramientas KDE"; S_KOR="Instalando tema Orchis para KDE Plasma"
   S_KCF="Configurando personalización verde en KDE Plasma..."
+  S_KLS="Copiando la disposición de monitores a la pantalla de inicio de sesión"; S_KLD="Login: misma pantalla principal que en Plasma"
   S_KD1="KDE: Orchis Dark + Kvantum + esquema verde Schoperena"; S_KD2="Iconos: Tela-circle-green-dark en KDE"
   S_DUK="Escritorio no reconocido. Saltando personalización."; S_DSK="Personalización: Saltada"
   S_M3="🔧  MÓDULO 3: Optimización de Hardware"
@@ -219,6 +220,7 @@ else
   S_TSD="Tailscale Status extension installed"
   S_KKV="Installing Kvantum and KDE tools"; S_KOR="Installing Orchis theme for KDE Plasma"
   S_KCF="Configuring dark green customization on KDE Plasma..."
+  S_KLS="Copying monitor layout to the login screen"; S_KLD="Login: same primary monitor as in Plasma"
   S_KD1="KDE: Orchis Dark + Kvantum + Schoperena green scheme"; S_KD2="Icons: Tela-circle-green-dark on KDE"
   S_DUK="Desktop not recognized. Skipping customization."; S_DSK="Customization: Skipped"
   S_M3="🔧  MODULE 3: Hardware Optimization"
@@ -419,6 +421,19 @@ ensure_flathub() {
 }
 ensure_user_flathub() {
     ensure_flathub && flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+}
+# Copy the user's KWin monitor layout to the display manager's greeter
+# (Plasma Login Manager or SDDM). No-op if there is no layout or no greeter user.
+sync_greeter_outputs() {
+    local src="$HOME/.config/kwinoutputconfig.json" u home
+    [ -f "$src" ] || return 1
+    for u in plasmalogin sddm; do
+        home=$(getent passwd "$u" | cut -d: -f6)
+        [ -n "$home" ] || continue
+        run_task "$S_KLS ($u)" sudo install -D -o "$u" -g "$u" -m 0644 "$src" "$home/.config/kwinoutputconfig.json" || return 1
+        return 0
+    done
+    return 1
 }
 install_gnome_extension() {
     local uuid="$1" gv; gv=$(gnome-shell --version 2>/dev/null | grep -oP '\d+' | head -1)
@@ -1045,6 +1060,10 @@ inactiveForeground=127,132,156
 KEOF
     [ -n "$KWC" ] && $KWC --file kdeglobals --group General --key ColorScheme SchoperenaGreen
     SUMMARY+=("$S_KD1"); SUMMARY+=("$S_KD2")
+    # The greeter runs its own KWin as a system user and never sees ~/.config, so it
+    # picks its own primary monitor (password box on the wrong screen). Copy the
+    # session's monitor layout, like "Apply Plasma Settings" in Login Screen settings.
+    sync_greeter_outputs && SUMMARY+=("$S_KLD")
 else echo -e "${YELLOW}[!] ${S_DUK}${NC}"; SUMMARY+=("$S_DSK"); fi
 fi  # end module desktop
 
